@@ -29,7 +29,12 @@ Handler**, sem fila:
 2. Redimensionar: **preview** com maior lado de 1600 px e **thumb** com 400 px, respeitando a
    orientação EXIF e sem ampliar.
 3. Aplicar a marca d'água: texto (`WATERMARK_TEXT`, padrão o nome do estúdio em maiúsculas)
-   **repetido em padrão diagonal** (rotação de -30 graus) sobre a imagem inteira, opacidade 0,22.
+   **repetido em padrão diagonal** (rotação de -30 graus) sobre a imagem inteira, opacidade 0,4.
+   O texto é branco com contorno preto, para aparecer tanto em foto clara quanto escura. Ele é
+   desenhado pelo `sharp` com a fonte **embutida no repositório**
+   (`assets/fonts/LiberationSans-Regular.ttf`, SIL OFL 1.1), porque a imagem `node:22-slim` do
+   container de produção não tem nenhuma fonte: com SVG `<text>` o resultado eram quadradinhos
+   vazios no lugar das letras.
 4. Exportar em **WebP** (qualidade 72 no preview, 70 no thumb).
 5. Subir preview e thumb ao bucket **público**, o original ao **privado**, e criar o registro em
    `media_items` (`status = ready`).
@@ -138,3 +143,23 @@ Servem para desencorajar o uso casual e **não substituem** as proteções acima
 | Navegador | Bloqueios de download casual (camada extra) |
 | Pagamento | Downloads só após confirmação do Mercado Pago (reconsulta por API, valor conferido, webhook idempotente) |
 | Forense (futuro) | Marca d'água invisível por cliente |
+
+---
+
+## 8. Reaplicar a marca nas fotos já enviadas
+
+`scripts/rewatermark.mjs` baixa o preview e o thumb públicos de cada foto, aplica a marca nova por
+cima e regrava no mesmo caminho do bucket público. Antes de regravar, copia o arquivo atual para o
+bucket privado em `backup-rewatermark/<data>/`. Sem `--apply` ele só simula (dry-run) e salva
+amostras antes/depois.
+
+```bash
+# simular (não grava nada)
+node --conditions=react-server scripts/rewatermark.mjs --gallery <id> --samples ./amostras
+
+# aplicar
+node --conditions=react-server scripts/rewatermark.mjs --gallery <id> --apply
+```
+
+Como os originais das fotos não ficam guardados, a marca nova é somada à cópia já reduzida
+(1600 px, WebP 72). Os quadradinhos da marca antiga continuam embaixo, quase invisíveis.

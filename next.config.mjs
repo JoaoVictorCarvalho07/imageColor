@@ -6,7 +6,10 @@ const nextConfig = {
     "/api/admin/ensaios/[id]/upload": [
       "./node_modules/ffmpeg-static/**/*",
       "./node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/**/*",
+      "./assets/fonts/**/*",
     ],
+    "/api/admin/ensaios/[id]/drive-import": ["./assets/fonts/**/*"],
+    "/api/dev/e2e": ["./assets/fonts/**/*"],
   },
   images: {
     remotePatterns: [

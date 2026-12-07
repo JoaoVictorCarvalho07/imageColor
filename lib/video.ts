@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import ffmpegStatic from "ffmpeg-static";
-import { escapeXml } from "./watermark";
+import { watermarkPattern, VIDEO_PATTERN } from "./watermark";
 
 const exec = promisify(execFile);
 
@@ -19,18 +19,6 @@ const ffmpegPath = ((ffmpegStatic as unknown as { default?: string }).default ??
 export interface ProcessedVideo {
   preview: Buffer;
   thumb: Buffer;
-}
-
-function watermarkPng(size: number, text: string): Promise<Buffer> {
-  const svg = `<svg width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <pattern id="wm" width="440" height="240" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">
-        <text x="0" y="130" font-family="Arial, Helvetica, sans-serif" font-size="34" letter-spacing="6" fill="#ffffff" fill-opacity="0.34">${escapeXml(text)}</text>
-      </pattern>
-    </defs>
-    <rect width="100%" height="100%" fill="url(#wm)"/>
-  </svg>`;
-  return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
 export async function processVideo(
@@ -53,7 +41,13 @@ export async function processVideo(
   };
 
   try {
-    await writeFile(wmPath, await watermarkPng(1600, text.toUpperCase()));
+    await writeFile(
+      wmPath,
+      await watermarkPattern(1600, 1600, text.toUpperCase(), {
+        ...VIDEO_PATTERN,
+        opacity: 0.45,
+      }),
+    );
 
     await exec(
       ffmpegPath,
