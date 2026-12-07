@@ -87,6 +87,13 @@ pnpm typecheck
 - Bloco do Caddy em `deploy/vm/Caddyfile.galeria`, com `flush_interval -1` para o ZIP e o NDJSON do
   Drive saírem em stream. O Caddy sobrescreve `X-Forwarded-For` (não confia em proxies), então o IP
   do limite de tentativas não é forjável.
+- **Deploy automático:** GitHub Actions (`.github/workflows/deploy.yml`) dispara em push/merge no
+  `master` ou manualmente via `workflow_dispatch`. Faz SSH na VM com chave restrita (forced command
+  no `authorized_keys` sempre roda `deploy/vm/subir.sh master`). Requer 4 secrets no repositório:
+  `VM_HOST` (IP da VM), `VM_USER` (joao), `VM_SSH_KEY` (chave privada ed25519), `VM_KNOWN_HOSTS`
+  (linha do known_hosts para host key pinning). Concurrency group `deploy-vm` impede deploys
+  simultâneos. Depois do SSH, aguarda 10s e verifica se `https://galeria.isabelpontes.com.br`
+  responde com HTTP 200.
 
 ## Estrutura
 
