@@ -1,0 +1,49 @@
+name: Deploy to Oracle VM
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vm
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to galeria.isabelpontes.com.br
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    
+    steps:
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VM_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          echo "${{ secrets.VM_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+      
+      - name: Deploy via SSH
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" \
+            echo "deploy triggered"
+      
+      - name: Verify deployment
+        run: |
+          echo "Aguardando 10 segundos para o deploy completar..."
+          sleep 10
+          
+          if curl -fsSL -o /dev/null -w "%{http_code}" https://galeria.isabelpontes.com.br | grep -q "200"; then
+            echo "✓ Site respondendo com HTTP 200"
+          else
+            echo "✗ Site não respondeu com HTTP 200"
+            exit 1
+          fi
+      
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
