@@ -147,7 +147,6 @@ export async function POST(
             const { thumbKey } = await storePhoto({
               galleryId,
               buffer: buf,
-              contentType: f.mimeType,
               position,
               watermarkText: WATERMARK_TEXT,
               driveFileId: f.id,

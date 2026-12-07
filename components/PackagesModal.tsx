@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { X, Gift, Check } from "lucide-react";
 import { formatBRL } from "@/lib/format";
-import type { MediaType, PricingPlan } from "@/lib/types";
+import { discountLabel } from "@/lib/pricing";
+import type { DiscountTier, MediaType, PricingPlan } from "@/lib/types";
 
 const KIND_LABEL: Record<PricingPlan["kind"], string> = {
   single: "Avulso",
@@ -13,12 +14,14 @@ const KIND_LABEL: Record<PricingPlan["kind"], string> = {
 
 export function PackagesModal({
   plans,
+  discounts,
   contracted,
   locked,
   onContract,
   onClose,
 }: {
   plans: PricingPlan[];
+  discounts: DiscountTier[];
   contracted: Record<MediaType, string | null>;
   locked: boolean;
   onContract: (mediaType: MediaType, plan: PricingPlan | null) => void;
@@ -76,6 +79,21 @@ export function PackagesModal({
             locked={locked}
             onContract={(plan) => onContract("photo", plan)}
           />
+        )}
+
+        {discounts.length > 0 && (
+          <div className="mt-4 rounded-md border border-accent/40 bg-background px-4 py-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Desconto progressivo nas fotos pagas
+            </p>
+            <ul className="mt-1.5 space-y-0.5 text-sm text-primary">
+              {discounts.map((d) => (
+                <li key={d.minQty}>
+                  A partir de {d.minQty} foto(s): {discountLabel(d)} de desconto
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {videoPlans.length > 0 && (

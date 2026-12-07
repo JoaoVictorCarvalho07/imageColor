@@ -31,7 +31,6 @@ export const keysFor = (galleryId: string, objectId: string) => ({
 export interface StorePhotoOpts {
   galleryId: string;
   buffer: Buffer;
-  contentType: string;
   position: number;
   watermarkText: string;
   driveFileId?: string | null;
@@ -60,7 +59,6 @@ export async function storePhoto(opts: StorePhotoOpts): Promise<StoredPhoto> {
   const {
     galleryId,
     buffer,
-    contentType,
     position,
     watermarkText,
     driveFileId,
@@ -71,18 +69,12 @@ export async function storePhoto(opts: StorePhotoOpts): Promise<StoredPhoto> {
     text: watermarkText,
   });
 
-  const { previewKey, thumbKey, originalKey } = keysFor(galleryId, newObjectId());
+  const { previewKey, thumbKey } = keysFor(galleryId, newObjectId());
 
   try {
     await uploadAll([
       r2Upload(BUCKET_PUBLIC, previewKey, preview, "image/webp"),
       r2Upload(BUCKET_PUBLIC, thumbKey, thumb, "image/webp"),
-      r2Upload(
-        BUCKET_PRIVATE,
-        originalKey,
-        buffer,
-        contentType || "application/octet-stream",
-      ),
     ]);
 
     const pb = await superuserPb();
@@ -93,7 +85,7 @@ export async function storePhoto(opts: StorePhotoOpts): Promise<StoredPhoto> {
       filename: filename ?? "",
       preview_key: previewKey,
       thumb_key: thumbKey,
-      original_key: originalKey,
+      original_key: "",
       width,
       height,
       status: "ready",
@@ -102,10 +94,7 @@ export async function storePhoto(opts: StorePhotoOpts): Promise<StoredPhoto> {
 
     return { mediaId: rec.id, previewKey, thumbKey };
   } catch (err) {
-    await Promise.all([
-      discardPublic([previewKey, thumbKey], "storePhoto"),
-      r2DeleteBestEffort(BUCKET_PRIVATE, [originalKey], "storePhoto"),
-    ]);
+    await discardPublic([previewKey, thumbKey], "storePhoto");
     throw err;
   }
 }
@@ -152,6 +141,7 @@ export async function storePhotoFromR2Key(
       position,
     });
 
+    await r2DeleteBestEffort(BUCKET_PRIVATE, [originalKey], "storePhotoFromR2Key");
     return { mediaId: rec.id, previewKey, thumbKey };
   } catch (err) {
     await discardPublic([previewKey, thumbKey], "storePhotoFromR2Key");

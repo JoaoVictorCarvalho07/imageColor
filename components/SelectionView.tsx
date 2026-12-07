@@ -24,11 +24,11 @@ import {
   resumeCheckoutAction,
 } from "@/lib/clientActions";
 import type { CheckoutResult } from "@/lib/pb/orders";
-import type { MediaQuote } from "@/lib/pricing";
+import { discountLabel, nextDiscount, type MediaQuote } from "@/lib/pricing";
 import { Lightbox } from "./Lightbox";
 import { SelectionNotice } from "./SelectionNotice";
 import { useGallerySelection } from "./useGallerySelection";
-import type { PublicGallery } from "@/lib/types";
+import type { DiscountTier, PublicGallery } from "@/lib/types";
 
 interface Line {
   label: string;
@@ -48,7 +48,21 @@ function linesFor(q: MediaQuote, noun: string): Line[] {
         : `${q.extras} ${noun} extra(s) × ${unit}`;
     lines.push({ label, cents: q.extrasCents });
   }
+  if (q.discountTier && q.discountCents > 0) {
+    lines.push({
+      label: `Desconto a partir de ${q.discountTier.minQty} ${noun} paga(s)`,
+      cents: -q.discountCents,
+    });
+  }
   return lines;
+}
+
+function discountHint(q: MediaQuote, tiers: DiscountTier[]): string | null {
+  if (q.extras === 0 || !q.extraUnitCents) return null;
+  const next = nextDiscount(tiers, q.extras);
+  if (!next) return null;
+  const missing = next.minQty - q.extras;
+  return `Escolha mais ${missing} foto(s) paga(s) e ganhe ${discountLabel(next)} de desconto.`;
 }
 
 const OFFLINE: CheckoutResult = { error: "Sem conexão. Tente novamente." };
@@ -72,6 +86,7 @@ export function SelectionView({ gallery }: { gallery: PublicGallery }) {
   const videoCount = selectedVideos.length;
   const empty = photoCount === 0 && videoCount === 0;
   const lines = [...linesFor(quote.photos, "foto(s)"), ...linesFor(quote.videos, "vídeo(s)")];
+  const hint = discountHint(quote.photos, gallery.extraDiscounts);
   const needsPayment = quote.totalCents > 0;
 
   async function confirm() {
@@ -227,6 +242,8 @@ export function SelectionView({ gallery }: { gallery: PublicGallery }) {
               ))}
             </dl>
           )}
+
+          {hint && <p className="mt-2 text-xs text-accent">{hint}</p>}
 
           {quote.totalCents > 0 && (
             <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">

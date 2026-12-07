@@ -8,12 +8,13 @@ import { CopyLink } from "@/components/admin/CopyLink";
 import { SetPasswordForm } from "@/components/admin/SetPasswordForm";
 import { GallerySettingsForm } from "@/components/admin/GallerySettingsForm";
 import { PricingEditor, type PlanRow } from "@/components/admin/PricingEditor";
+import { DiscountEditor } from "@/components/admin/DiscountEditor";
 import { MediaUploader } from "@/components/admin/MediaUploader";
 import { DriveImport } from "@/components/admin/DriveImport";
 import { SelectionFilenames } from "@/components/admin/SelectionFilenames";
 import { ConfirmActionButton } from "@/components/admin/ConfirmActionButton";
 import { markPaidAction, reopenSelectionAction } from "@/lib/galleryAdminActions";
-import { quoteSelection } from "@/lib/pricing";
+import { normalizeDiscounts, quoteSelection } from "@/lib/pricing";
 import type { PricingPlan } from "@/lib/types";
 import { DeliveryManager } from "@/components/admin/DeliveryManager";
 import { MediaGrid } from "@/components/admin/MediaGrid";
@@ -70,6 +71,7 @@ export default async function EnsaioDetailPage({
     selection_mode: "free" | "quota";
     selection_limit: number | null;
     extra_photo_cents: number | null;
+    extra_discounts: unknown;
     delivery_mode: "edit" | "direct";
     delivered_at: string;
     drive_folder_id: string;
@@ -176,6 +178,7 @@ export default async function EnsaioDetailPage({
     selectionMode: gallery.selection_mode ?? "free",
     selectionLimit: gallery.selection_limit,
     extraPhotoCents: gallery.extra_photo_cents,
+    extraDiscounts: normalizeDiscounts(gallery.extra_discounts),
     plans: pricingPlans,
   };
 
@@ -289,6 +292,10 @@ export default async function EnsaioDetailPage({
 
       <Section title="Preços e pacotes">
         <PricingEditor galleryId={gallery.id} initial={planRows} />
+      </Section>
+
+      <Section title="Desconto progressivo">
+        <DiscountEditor galleryId={gallery.id} initial={pricingContext.extraDiscounts} />
       </Section>
 
       <Section title="Seleções da cliente">

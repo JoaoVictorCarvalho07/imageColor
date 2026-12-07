@@ -9,6 +9,7 @@ import { STUDIO_NAME } from "@/lib/studio";
 import {
   exceedsLimit,
   findPlan,
+  normalizeDiscounts,
   quoteSelection,
   type SelectionQuote,
 } from "@/lib/pricing";
@@ -79,6 +80,7 @@ interface GalleryRecord {
   selection_mode: "free" | "quota";
   selection_limit: number | null;
   extra_photo_cents: number | null;
+  extra_discounts: unknown;
   delivery_mode: "edit" | "direct";
   delivered_at: string;
   drive_folder_id: string;
@@ -246,6 +248,7 @@ export async function getSessionGallery(
     selectionMode: g.selection_mode,
     selectionLimit: g.selection_limit,
     extraPhotoCents: g.extra_photo_cents,
+    extraDiscounts: normalizeDiscounts(g.extra_discounts),
     deliveryMode: g.delivery_mode,
     selection: {
       mediaIds: selection?.media ?? [],
@@ -442,6 +445,7 @@ async function writeSelection(
       selectionMode: g.selection_mode,
       selectionLimit: g.selection_limit,
       extraPhotoCents: g.extra_photo_cents,
+      extraDiscounts: normalizeDiscounts(g.extra_discounts),
       plans,
     },
     {

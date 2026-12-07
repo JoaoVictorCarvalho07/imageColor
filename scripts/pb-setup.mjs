@@ -53,6 +53,7 @@ const collections = [
       },
       { name: "selection_limit", type: "number" },
       { name: "extra_photo_cents", type: "number" },
+      { name: "extra_discounts", type: "json", maxSize: 5000 },
       {
         name: "delivery_mode",
         type: "select",
