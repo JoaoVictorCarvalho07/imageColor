@@ -188,6 +188,7 @@ export function GalleryView({ gallery }: { gallery: PublicGallery }) {
       {showPackages && (
         <PackagesModal
           plans={gallery.plans}
+          discounts={gallery.extraDiscounts}
           contracted={{ photo: entry.photoPlanId, video: entry.videoPlanId }}
           locked={locked}
           onContract={(mediaType, plan) => {

@@ -26,6 +26,14 @@ export interface PricingPlan {
   extraItemCents?: number;
 }
 
+export type DiscountKind = "percent" | "fixed";
+
+export interface DiscountTier {
+  minQty: number;
+  kind: DiscountKind;
+  value: number;
+}
+
 export interface Gallery {
   token: string;
   password: string;
@@ -36,6 +44,7 @@ export interface Gallery {
   selectionMode: SelectionMode;
   selectionLimit?: number | null;
   extraPhotoCents?: number | null;
+  extraDiscounts: DiscountTier[];
   deliveryMode: DeliveryMode;
   media: MediaItem[];
   plans: PricingPlan[];

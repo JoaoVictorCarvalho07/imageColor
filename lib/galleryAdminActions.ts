@@ -6,6 +6,8 @@ import { superuserPb } from "@/lib/pb/superuser";
 import { MIN_PASSWORD, setGalleryPassword } from "@/lib/pb/gallery";
 import { markSelectionPaid, reopenSelection } from "@/lib/pb/orders";
 import { parseBRLToCents } from "@/lib/format";
+import { MAX_DISCOUNT_TIERS, normalizeDiscounts } from "@/lib/pricing";
+import type { DiscountTier } from "@/lib/types";
 import { notifyDeliveryPublished } from "@/lib/notifications";
 
 export interface ActionState {
@@ -166,6 +168,35 @@ export async function savePlansAction(
   } catch (err) {
     console.error("[plans] save failed:", err);
     return { error: "Erro ao salvar preços." };
+  }
+}
+
+function discountProblem(tiers: DiscountTier[]): string | null {
+  if (tiers.length > MAX_DISCOUNT_TIERS) return `Use no máximo ${MAX_DISCOUNT_TIERS} faixas.`;
+  const normalized = normalizeDiscounts(tiers);
+  if (normalized.length === tiers.length) return null;
+  const minQtys = tiers.map((t) => t.minQty);
+  if (new Set(minQtys).size !== minQtys.length) return "Duas faixas começam na mesma quantidade.";
+  return "Revise as faixas: quantidade a partir de 1, porcentagem de 1 a 100 e valor fixo maior que zero.";
+}
+
+export async function saveDiscountsAction(
+  galleryId: string,
+  tiers: DiscountTier[],
+): Promise<ActionState> {
+  if (!(await getAdminUser())) return SESSION_EXPIRED;
+
+  const problem = discountProblem(tiers);
+  if (problem) return { error: problem };
+
+  try {
+    const pb = await superuserPb();
+    await pb.collection("galleries").update(galleryId, { extra_discounts: normalizeDiscounts(tiers) });
+    revalidatePath(`/admin/ensaios/${galleryId}`);
+    return { ok: true };
+  } catch (err) {
+    console.error("[discounts] save failed:", err);
+    return { error: "Erro ao salvar os descontos." };
   }
 }
 

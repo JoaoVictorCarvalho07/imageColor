@@ -22,8 +22,8 @@ import {
   verifyWebhookSignature,
 } from "@/lib/mercadopago";
 import { createHmac } from "node:crypto";
-import { quoteSelection } from "@/lib/pricing";
-import type { PricingPlan } from "@/lib/types";
+import { normalizeDiscounts, quoteSelection, type PricingContext } from "@/lib/pricing";
+import type { DiscountTier, PricingPlan } from "@/lib/types";
 import {
   storePhoto,
   storePhotoFromR2Key,
@@ -177,7 +177,6 @@ export async function GET(req: NextRequest) {
         const { mediaId } = await storePhoto({
           galleryId,
           buffer,
-          contentType: "image/png",
           position: position++,
           watermarkText: WATERMARK_TEXT,
           filename: nome,
@@ -231,6 +230,10 @@ export async function GET(req: NextRequest) {
         await objectExists(BUCKET_PUBLIC, rec.thumb_key),
         "thumb ausente após upload presigned",
       );
+      assert(
+        !(await objectExists(BUCKET_PRIVATE, originalKey)),
+        "original continua no bucket privado após gerar as cópias",
+      );
       return `PUT assinado + processamento ok (${(buffer.length / 1024).toFixed(0)} KB)`;
     });
 
@@ -244,16 +247,15 @@ export async function GET(req: NextRequest) {
         height: number;
       }>(mediaIds[0]);
 
-      const [preview, thumb, original] = await Promise.all([
+      const [preview, thumb] = await Promise.all([
         objectExists(BUCKET_PUBLIC, rec.preview_key),
         objectExists(BUCKET_PUBLIC, rec.thumb_key),
-        objectExists(BUCKET_PRIVATE, rec.original_key),
       ]);
       assert(preview, "preview ausente no bucket público");
       assert(thumb, "thumb ausente no bucket público");
-      assert(original, "original ausente no bucket privado");
+      assert(rec.original_key === "", "original gravado no registro");
       assert(rec.width > 0 && rec.height > 0, "dimensões não gravadas");
-      return `preview+thumb+original ok (${rec.width}x${rec.height})`;
+      return `preview+thumb ok, sem original (${rec.width}x${rec.height})`;
     });
 
     await suite.run("cliente: info pública antes do login", async () => {
@@ -401,6 +403,47 @@ export async function GET(req: NextRequest) {
       return `${casos.length} cenários`;
     });
 
+    await suite.run("preço: desconto progressivo", async () => {
+      const plans: PricingPlan[] = [
+        { id: "a", mediaType: "photo", kind: "single", name: "Avulsa", priceCents: 2500 },
+        { id: "p", mediaType: "photo", kind: "package", name: "Prata", includedQty: 10, priceCents: 50000, extraItemCents: 2000 },
+        { id: "f", mediaType: "photo", kind: "full", name: "Completo", priceCents: 120000 },
+        { id: "v", mediaType: "video", kind: "single", name: "Vídeo", priceCents: 9000 },
+      ];
+      const extraDiscounts: DiscountTier[] = [
+        { minQty: 20, kind: "fixed", value: 10000 },
+        { minQty: 10, kind: "percent", value: 10 },
+      ];
+      const quota: PricingContext = { selectionMode: "quota", selectionLimit: 5, extraPhotoCents: 3000, extraDiscounts, plans };
+      const total = (photoCount: number, photoPlanId: string | null, ctx = quota, videoCount = 0) =>
+        quoteSelection(ctx, { photoCount, videoCount, photoPlanId, videoPlanId: null }).totalCents;
+      const casos: [string, number, number][] = [
+        ["9 extras, abaixo da primeira faixa", total(14, null), 27000],
+        ["10 extras, 10%", total(15, null), 27000],
+        ["20 extras, R$ 100 fixo", total(25, null), 50000],
+        ["avulsa, 25 pagas, R$ 100 fixo", total(30, "a"), 52500],
+        ["prata, 2 extras, sem faixa", total(17, "p"), 54000],
+        ["completo + 2 vídeos, sem desconto", total(40, "f", quota, 2), 138000],
+        ["fixo maior que as extras zera, não fica negativo", total(6, null, { ...quota, extraDiscounts: [{ minQty: 1, kind: "fixed", value: 999999 }] }), 0],
+        ["livre, sem pacote, sem custo", total(30, null, { ...quota, selectionMode: "free" }), 0],
+      ];
+      for (const [nome, veio, esperado] of casos) {
+        assert(veio === esperado, `${nome}: ${veio} (esperado ${esperado})`);
+      }
+      const normalizadas = normalizeDiscounts([
+        { minQty: 20, kind: "fixed", value: 10000 },
+        { minQty: 0, kind: "percent", value: 10 },
+        { minQty: 10, kind: "percent", value: 150 },
+        { minQty: 10, kind: "percent", value: 5 },
+        { minQty: 30, kind: "outro", value: 5 },
+      ]);
+      assert(
+        JSON.stringify(normalizadas) === JSON.stringify([{ minQty: 10, kind: "percent", value: 5 }, { minQty: 20, kind: "fixed", value: 10000 }]),
+        `normalização: ${JSON.stringify(normalizadas)}`,
+      );
+      return `${casos.length} cenários + normalização`;
+    });
+
     await suite.run("cliente: reenvia a seleção", async () => {
       await saveGallerySelection(session, {
         mediaIds: mediaIds.slice(0, 3),
@@ -497,19 +540,6 @@ export async function GET(req: NextRequest) {
       return `zip válido, ${buf.length} bytes`;
     });
 
-    await suite.run("entrega (download direto): originais das selecionadas", async () => {
-      await pb
-        .collection("galleries")
-        .update(galleryId, { delivery_mode: "direct", delivered_at: "" });
-      const g = await getSessionGallery(session);
-      const finals = (await getSessionDownloads(session))!;
-      assert(g!.downloadReady, "downloadReady false no modo direto");
-      assert(finals.length === 3, `${finals.length} originais (esperado 3)`);
-      assert(finals[0].bucket === "originals", "bucket deveria ser originals");
-      await pb.collection("galleries").update(galleryId, { delivery_mode: "edit" });
-      return "3 originais liberados";
-    });
-
     await suite.run(
       "regressão: excluir foto não apaga a seleção",
       async () => {
@@ -532,7 +562,7 @@ export async function GET(req: NextRequest) {
 
         mediaIds = mediaIds.filter((id) => id !== alvo);
         await r2DeleteMany(BUCKET_PUBLIC, [rec.preview_key, rec.thumb_key]);
-        await r2DeleteMany(BUCKET_PRIVATE, [rec.original_key]);
+        await r2DeleteMany(BUCKET_PRIVATE, [rec.original_key].filter(Boolean));
         return "seleção preservada com 2 fotos";
       },
     );

@@ -46,6 +46,7 @@ export function useGallerySelection(gallery: PublicGallery, locked: boolean) {
         selectionMode: gallery.selectionMode,
         selectionLimit: gallery.selectionLimit,
         extraPhotoCents: gallery.extraPhotoCents,
+        extraDiscounts: gallery.extraDiscounts,
         plans: gallery.plans,
       },
       {

@@ -42,6 +42,11 @@ pnpm typecheck
 - **Upload:** o navegador envia o original direto ao R2 privado por URL assinada (`/presign`) e
   chama `/upload` para gerar derivados e registrar em `media_items`. A importação do Drive
   (`/drive-import`) só traz fotos e responde em NDJSON.
+- **Fotos guardam só as cópias.** No caminho do navegador, o original fica no R2 privado só até
+  gerar preview e thumb e é apagado logo depois; `original_key` continua no registro porque é a
+  identidade usada contra envio duplicado. Pela importação do Drive o original nem sobe
+  (`original_key` vazio). Consequência: o modo de entrega `direct` não tem o que baixar para fotos
+  e está fora de uso. Vídeos ainda guardam o original.
 - **Modos de seleção** (`galleries.selection_mode`): `free` (sem limite) ou `quota` (N fotos
   inclusas, `extra_photo_cents` por foto extra).
 - **Modos de entrega** (`galleries.delivery_mode`): `edit` (a fotógrafa sobe os finais e publica
@@ -143,6 +148,11 @@ pnpm typecheck
   - `single`: preço por item além da cota da galeria, sem limite.
   - `full`: preço fixo, todas as mídias daquele tipo entram.
   - vídeo sem pacote contratado: usa o primeiro plano `single` de vídeo, se houver; senão, sem custo.
+- **Desconto progressivo** (`galleries.extra_discounts`, JSON com `minQty`, `kind` e `value`):
+  incide sobre as fotos pagas (extras além da cota ou do pacote, e as do plano `single`). Vale a
+  maior faixa atingida, não a soma. `percent` é sobre o total das fotos pagas; `fixed` (centavos)
+  sai desse total, limitado a ele. Plano `full` e vídeos não têm desconto. `normalizeDiscounts`
+  descarta faixas inválidas e duplicadas e guarda no máximo 10.
 - **Extra em branco = limite rígido.** Se não há preço de extra (null), a cliente não passa do
   limite. Preço 0 significa extra gratuito.
 - **Planos são atualizados no lugar** (`savePlansAction`), preservando ids para não quebrar o

@@ -1,10 +1,53 @@
-import type { PricingPlan, SelectionMode } from "./types";
+import { formatBRL } from "./format";
+import type { DiscountTier, PricingPlan, SelectionMode } from "./types";
 
 export interface PricingContext {
   selectionMode: SelectionMode;
   selectionLimit?: number | null;
   extraPhotoCents?: number | null;
+  extraDiscounts?: DiscountTier[];
   plans: PricingPlan[];
+}
+
+export const MAX_DISCOUNT_TIERS = 10;
+
+function isDiscountTier(value: unknown): value is DiscountTier {
+  if (typeof value !== "object" || value === null) return false;
+  const { minQty, kind, value: amount } = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(minQty) || (minQty as number) < 1) return false;
+  if (!Number.isSafeInteger(amount) || (amount as number) < 1) return false;
+  if (kind === "percent") return (amount as number) <= 100;
+  return kind === "fixed";
+}
+
+export function normalizeDiscounts(raw: unknown): DiscountTier[] {
+  if (!Array.isArray(raw)) return [];
+  const byMinQty = new Map<number, DiscountTier>();
+  for (const item of raw.filter(isDiscountTier)) {
+    byMinQty.set(item.minQty, { minQty: item.minQty, kind: item.kind, value: item.value });
+  }
+  return [...byMinQty.values()].sort((a, b) => a.minQty - b.minQty).slice(0, MAX_DISCOUNT_TIERS);
+}
+
+export function discountLabel(tier: DiscountTier): string {
+  return tier.kind === "percent" ? `${tier.value}%` : formatBRL(tier.value);
+}
+
+export function nextDiscount(tiers: DiscountTier[], paidQty: number): DiscountTier | null {
+  return normalizeDiscounts(tiers).find((t) => t.minQty > paidQty) ?? null;
+}
+
+export function discountFor(
+  tiers: DiscountTier[],
+  paidQty: number,
+  amountCents: number,
+): { tier: DiscountTier | null; cents: number } {
+  if (amountCents <= 0) return { tier: null, cents: 0 };
+  const tier = normalizeDiscounts(tiers).findLast((t) => paidQty >= t.minQty) ?? null;
+  if (!tier) return { tier: null, cents: 0 };
+  const cents =
+    tier.kind === "percent" ? Math.round((amountCents * tier.value) / 100) : tier.value;
+  return { tier, cents: Math.min(cents, amountCents) };
 }
 
 export interface SelectionInput {
@@ -25,6 +68,8 @@ export interface MediaQuote {
   extraUnitCents: number | null;
   planCents: number;
   extrasCents: number;
+  discountTier: DiscountTier | null;
+  discountCents: number;
   totalCents: number;
 }
 
@@ -48,13 +93,21 @@ function quoteMedia(
   plan: PricingPlan | null,
   baseLimit: number | null,
   baseExtraCents: number | null,
+  discounts: DiscountTier[],
 ): MediaQuote {
-  const quote = (q: Omit<MediaQuote, "count" | "plan" | "totalCents">): MediaQuote => ({
-    count,
-    plan,
-    ...q,
-    totalCents: q.planCents + q.extrasCents,
-  });
+  const quote = (
+    q: Omit<MediaQuote, "count" | "plan" | "totalCents" | "discountTier" | "discountCents">,
+  ): MediaQuote => {
+    const discount = discountFor(discounts, q.extras, q.extrasCents);
+    return {
+      count,
+      plan,
+      ...q,
+      discountTier: discount.tier,
+      discountCents: discount.cents,
+      totalCents: q.planCents + q.extrasCents - discount.cents,
+    };
+  };
 
   if (plan?.kind === "full") {
     return quote({
@@ -117,8 +170,9 @@ export function quoteSelection(ctx: PricingContext, sel: SelectionInput): Select
     photoPlan,
     isQuota ? (ctx.selectionLimit ?? 0) : null,
     isQuota ? (ctx.extraPhotoCents ?? null) : null,
+    ctx.extraDiscounts ?? [],
   );
-  const videos = quoteMedia(sel.videoCount, videoPlan, null, null);
+  const videos = quoteMedia(sel.videoCount, videoPlan, null, null, []);
 
   return { photos, videos, totalCents: photos.totalCents + videos.totalCents };
 }
