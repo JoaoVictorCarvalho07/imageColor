@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useActionState, useId, useState, useTransition, type FormEvent } from "react";
 import {
   updateGalleryAction,
   type ActionState,
@@ -30,7 +30,8 @@ const STATUS_OPTIONS = [
 
 export function GallerySettingsForm({ gallery }: { gallery: GallerySettings }) {
   const action = updateGalleryAction.bind(null, gallery.id);
-  const [state, formAction, pending] = useActionState(action, initial);
+  const [state, formAction] = useActionState(action, initial);
+  const [pending, startTransition] = useTransition();
   const [mode, setMode] = useState<"free" | "quota">(gallery.selectionMode);
   const [delivery, setDelivery] = useState<"edit" | "direct">(
     gallery.deliveryMode,
@@ -46,8 +47,16 @@ export function GallerySettingsForm({ gallery }: { gallery: GallerySettings }) {
   const extraCents = parseBRLToCents(extraPhoto);
   const extraInvalid = mode === "quota" && extraTouched && extraCents === 0;
 
+  // Sem `action` no <form>: o React 19 reseta o formulário depois da action, o select "Modo"
+  // voltava para "Livre" e o salvamento seguinte zerava a cota. Enviando via onSubmit o reset não roda.
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    startTransition(() => formAction(formData));
+  }
+
   return (
-    <form action={formAction} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4">
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium text-primary">Título</span>
         <input
